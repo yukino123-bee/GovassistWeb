@@ -150,6 +150,9 @@ Route::middleware(['auth', 'role:facilitator'])->prefix('facilitator')->group(fu
     Route::post('/checklist-items/{item}/status', [FacilitatorController::class, 'updateItemStatus'])->name('facilitator.checklist_items.update_status');
     Route::post('/checklist-items/batch/{checklist}', [FacilitatorController::class, 'batchUpdateChecklistItems'])->name('facilitator.checklist_items.batch_update');
     Route::post('/checklist-items/{item}/auto-verify', [FacilitatorController::class, 'autoVerifyItem'])->name('facilitator.checklist_items.auto_verify');
+    Route::post('/checklist-items/{item}/scan-ocr', [FacilitatorController::class, 'scanItemOcr'])->name('facilitator.checklist_items.scan_ocr');
+    Route::post('/checklist-items/{item}/mark-verified', [FacilitatorController::class, 'markItemVerified'])->name('facilitator.checklist_items.mark_verified');
+    Route::get('/templates/{template}/view', [FacilitatorController::class, 'viewTemplate'])->name('facilitator.templates.view');
 
     // Inquiries Management
     Route::get('/inquiries', [FacilitatorController::class, 'inquiries'])->name('facilitator.inquiries');

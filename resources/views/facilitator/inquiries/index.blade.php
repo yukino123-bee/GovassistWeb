@@ -356,10 +356,38 @@
     let activeInquiryData = null;
     let adminPollInterval = null;
     let lastAdminResponseCount = -1;
+    let activeAdminEchoChannel = null;
+
+    function subscribeToAdminEcho(inquiryId) {
+        if (!window.Echo) return;
+        if (activeAdminEchoChannel) {
+            window.Echo.leave(`inquiry.${activeAdminEchoChannel}`);
+        }
+        activeAdminEchoChannel = inquiryId;
+        window.Echo.private(`inquiry.${inquiryId}`)
+            .listen('.InquiryMessageSent', (data) => {
+                if (data && data.inquiry && activeInquiryData && activeInquiryData.id === inquiryId) {
+                    activeInquiryData = data.inquiry;
+                    selectInquiry(null, data.inquiry);
+                }
+            });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (window.Echo) {
+            window.Echo.private('facilitator.inquiries')
+                .listen('.InquiryMessageSent', (data) => {
+                    if (data && data.inquiry && activeInquiryData && activeInquiryData.id === data.inquiry.id) {
+                        activeInquiryData = data.inquiry;
+                        selectInquiry(null, data.inquiry);
+                    }
+                });
+        }
+    });
 
     function startAdminMessagePolling() {
         stopAdminMessagePolling();
-        adminPollInterval = setInterval(fetchLatestAdminMessages, 3000);
+        adminPollInterval = setInterval(fetchLatestAdminMessages, 8000);
     }
 
     function stopAdminMessagePolling() {
@@ -389,6 +417,7 @@
 
     function selectInquiry(cardElement, inq, force = false) {
         activeInquiryData = inq;
+        subscribeToAdminEcho(inq.id);
         startAdminMessagePolling();
 
         const respCount = (inq.responses || []).length;

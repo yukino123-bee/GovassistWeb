@@ -110,3 +110,24 @@ test('inquiry page embeds ticket text safely and without leaking other user data
     $response->assertDontSee('<script>alert("xss")</script>', false);
     $response->assertDontSee($resident->email);
 });
+
+test('checklist displays the template match percentage visual for uploaded documents', function () {
+    [$resident, $service, $requirement, $checklist] = residentWithDraftChecklist();
+
+    UserChecklistItem::create([
+        'checklist_id' => $checklist->id,
+        'requirement_id' => $requirement->id,
+        'is_submitted' => true,
+        'file_path' => 'documents/cert.png',
+        'status' => 'approved',
+        'review_result' => 'verified',
+        'review_score' => 0.86,
+    ]);
+
+    $this->actingAs($resident)
+        ->get(route('resident.eligibility.checklist', $service->id))
+        ->assertOk()
+        ->assertSee(__('messages.template_match'))
+        ->assertSee('86%')
+        ->assertSee('data-template-match="86"', false);
+});

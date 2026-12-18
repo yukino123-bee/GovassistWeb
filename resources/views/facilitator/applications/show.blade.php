@@ -139,11 +139,11 @@
                             
                             <!-- Document Status Badge -->
                             @if($doc->status === 'pending')
-                                <span class="px-2.5 py-0.5 bg-amber-50 text-amber-700 text-xs font-extrabold rounded-full border border-amber-200 uppercase tracking-wider whitespace-nowrap">Pending</span>
+                                <span id="item-status-pill-{{ $doc->id }}" class="px-2.5 py-0.5 bg-amber-50 text-amber-700 text-xs font-extrabold rounded-full border border-amber-200 uppercase tracking-wider whitespace-nowrap">Pending</span>
                             @elseif($doc->status === 'approved')
-                                <span class="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-extrabold rounded-full border border-emerald-200 uppercase tracking-wider whitespace-nowrap">Approved</span>
+                                <span id="item-status-pill-{{ $doc->id }}" class="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-extrabold rounded-full border border-emerald-200 uppercase tracking-wider whitespace-nowrap">Approved</span>
                             @else
-                                <span class="px-2.5 py-0.5 bg-rose-50 text-rose-700 text-xs font-extrabold rounded-full border border-rose-200 uppercase tracking-wider whitespace-nowrap">Rejected</span>
+                                <span id="item-status-pill-{{ $doc->id }}" class="px-2.5 py-0.5 bg-rose-50 text-rose-700 text-xs font-extrabold rounded-full border border-rose-200 uppercase tracking-wider whitespace-nowrap">Rejected</span>
                             @endif
                         </div>
 
@@ -167,34 +167,41 @@
                                     </a>
                                 </div>
 
+                                <button type="button" onclick="openOcrScanModal({{ $doc->id }}, '{{ addslashes($doc->requirement->name_en) }}', '{{ route('facilitator.checklist_items.document', $doc) }}', '{{ $doc->requirement->template && $doc->requirement->template->file_path ? route('facilitator.templates.view', $doc->requirement->template) : '' }}', '{{ addslashes($doc->requirement->template->name_en ?? '') }}')" class="w-full py-2 bg-gradient-to-r from-slate-900 to-red-950 hover:from-slate-800 hover:to-red-900 text-white rounded-md text-xs font-extrabold shadow-sm transition-all flex items-center justify-center space-x-1.5 uppercase tracking-wider border border-slate-700 hover:border-red-600" title="Scan document with OCR and compare against template and keywords">
+                                    <svg class="w-3.5 h-3.5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                    <span>🔍 Scan & Compare (OCR)</span>
+                                </button>
+
                                 @if($doc->requirement->template && $doc->status !== 'approved')
                                     <button type="submit" form="auto-verify-form-{{ $doc->id }}" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-md text-xs font-extrabold shadow-sm transition-colors flex items-center justify-center space-x-1 uppercase tracking-wider" title="Read the document and check it against the template">
                                         <span>✨ Check Document Again</span>
                                     </button>
                                 @endif
 
-                                @if($doc->review_result)
-                                    @php
-                                        $reviewStyle = match ($doc->review_result) {
-                                            'verified' => 'bg-emerald-50 border-emerald-200 text-emerald-800',
-                                            'mismatch' => 'bg-rose-50 border-rose-200 text-rose-800',
-                                            default => 'bg-amber-50 border-amber-200 text-amber-800',
-                                        };
-                                        $reviewLabel = match ($doc->review_result) {
-                                            'verified' => 'Automatic check: looks correct',
-                                            'mismatch' => 'Automatic check: possibly the wrong document',
-                                            default => 'Automatic check: please look at this one',
-                                        };
-                                    @endphp
-                                    <div class="border rounded-md px-3 py-2 text-xs {{ $reviewStyle }}">
-                                        <span class="block font-extrabold uppercase tracking-wider text-[10px]">{{ $reviewLabel }}</span>
-                                        @if($doc->review_note)<span class="block mt-0.5 leading-snug">{{ $doc->review_note }}</span>@endif
-                                    </div>
-                                @endif
+                                @php
+                                    $reviewStyle = match ($doc->review_result) {
+                                        'verified' => 'bg-emerald-50 border-emerald-200 text-emerald-800',
+                                        'mismatch' => 'bg-rose-50 border-rose-200 text-rose-800',
+                                        default => 'bg-amber-50 border-amber-200 text-amber-800',
+                                    };
+                                    $reviewLabel = match ($doc->review_result) {
+                                        'verified' => 'Automatic check: looks correct',
+                                        'mismatch' => 'Automatic check: possibly the wrong document',
+                                        default => 'Automatic check: please look at this one',
+                                    };
+                                    $scorePercent = $doc->review_score !== null ? (int) round($doc->review_score * 100) : null;
+                                @endphp
+                                <div id="item-review-badge-{{ $doc->id }}" class="border rounded-md px-3 py-2 text-xs {{ $doc->review_result ? $reviewStyle : 'hidden' }}">
+                                    <span class="block font-extrabold uppercase tracking-wider text-[10px]">
+                                        <span id="item-review-label-{{ $doc->id }}">{{ $reviewLabel }}</span>
+                                        <span id="item-review-score-{{ $doc->id }}" class="{{ $scorePercent !== null ? '' : 'hidden' }}">({{ $scorePercent }}% Match)</span>
+                                    </span>
+                                    <span id="item-review-note-{{ $doc->id }}" class="block mt-0.5 leading-snug">{{ $doc->review_note }}</span>
+                                </div>
 
                                 <div class="space-y-1">
                                     <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Set Item Status</label>
-                                    <select name="statuses[{{ $doc->id }}]" class="w-full bg-white text-xs border border-slate-200 rounded-md px-3 py-2 text-slate-800 font-bold focus:outline-none focus:border-red-600 transition-all">
+                                    <select name="statuses[{{ $doc->id }}]" id="item-status-select-{{ $doc->id }}" class="w-full bg-white text-xs border border-slate-200 rounded-md px-3 py-2 text-slate-800 font-bold focus:outline-none focus:border-red-600 transition-all">
                                         <option value="pending" {{ $doc->status === 'pending' ? 'selected' : '' }}>Pending</option>
                                         <option value="approved" {{ $doc->status === 'approved' ? 'selected' : '' }}>Approved</option>
                                         <option value="rejected" {{ $doc->status === 'rejected' ? 'selected' : '' }}>Rejected</option>
@@ -338,6 +345,175 @@
         </div>
     </div>
 </div>
+
+<!-- OCR Scanner & Comparison Modal -->
+<div id="ocr-scan-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-950/80 backdrop-blur-xs p-3 sm:p-5">
+    <div class="bg-white rounded-xl border border-slate-200 max-w-6xl w-full h-[92vh] shadow-2xl flex flex-col justify-between overflow-hidden">
+        
+        <!-- Header -->
+        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between shrink-0">
+            <div class="flex items-center space-x-2.5">
+                <span class="w-3 h-3 bg-red-700 rounded-xs block shrink-0"></span>
+                <div>
+                    <h3 class="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center space-x-2">
+                        <span>OCR Scanner & Comparison Engine</span>
+                        <span id="ocr-modal-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-100 text-red-800 border border-red-200">
+                            Live Scanner
+                        </span>
+                    </h3>
+                    <p class="text-[11px] text-slate-500 font-medium">
+                        Target Requirement: <span id="ocr-modal-req-title" class="font-bold text-slate-800">Requirement</span>
+                    </p>
+                </div>
+            </div>
+            
+            <button type="button" onclick="closeOcrScanModal()" class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <!-- Body: 2-Column Side-by-Side Comparison -->
+        <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-100/60">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full">
+                
+                <!-- Left: Submitted Document with Laser Scanner Overlay -->
+                <div class="flex flex-col bg-white rounded-lg border border-slate-200 p-3 shadow-xs">
+                    <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+                        <span class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center space-x-1.5">
+                            <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                            <span>Resident Submitted Document</span>
+                        </span>
+                        <span id="ocr-doc-scan-state" class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                            Scanning Target
+                        </span>
+                    </div>
+
+                    <!-- Image Frame with Animated Scanning Overlay -->
+                    <div class="relative flex-1 min-h-[340px] max-h-[52vh] bg-slate-900 rounded-md overflow-hidden flex items-center justify-center p-2">
+                        <img id="ocr-doc-img" src="" alt="Submitted Document" class="max-h-full max-w-full object-contain rounded shadow-md">
+
+                        <!-- High Tech Laser Scan Overlay -->
+                        <div id="ocr-scan-overlay" class="absolute inset-0 pointer-events-none overflow-hidden">
+                            <!-- Matrix/Grid Effect -->
+                            <div class="absolute inset-0 bg-[radial-gradient(#06b6d4_1px,transparent_1px)] [background-size:16px_16px] opacity-25"></div>
+                            
+                            <!-- Scanner Corner HUD Brackets -->
+                            <div class="absolute top-3 left-3 w-6 h-6 border-t-2 border-l-2 border-cyan-400"></div>
+                            <div class="absolute top-3 right-3 w-6 h-6 border-t-2 border-r-2 border-cyan-400"></div>
+                            <div class="absolute bottom-3 left-3 w-6 h-6 border-b-2 border-l-2 border-cyan-400"></div>
+                            <div class="absolute bottom-3 right-3 w-6 h-6 border-b-2 border-r-2 border-cyan-400"></div>
+
+                            <!-- Animated Glowing Laser Beam -->
+                            <div class="absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_15px_#22d3ee,0_0_30px_#06b6d4] animate-ocr-laser"></div>
+
+                            <!-- Scanning Status HUD -->
+                            <div id="ocr-scanning-hud" class="absolute bottom-4 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-cyan-500/60 text-cyan-300 px-4 py-1.5 rounded-full text-[10px] font-black tracking-widest uppercase flex items-center space-x-2 shadow-xl backdrop-blur-xs">
+                                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+                                <span>Scanning Document & Extracting OCR Data...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Template & Keyword Matcher -->
+                <div class="flex flex-col bg-white rounded-lg border border-slate-200 p-3 shadow-xs space-y-3">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                        <span class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center space-x-1.5">
+                            <span class="w-2 h-2 rounded-full bg-red-600"></span>
+                            <span>Official Reference Template & Keywords</span>
+                        </span>
+                        <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                            Verification Standard
+                        </span>
+                    </div>
+
+                    <!-- Template Image / Reference Area -->
+                    <div class="relative h-[220px] bg-slate-100 rounded-md overflow-hidden flex items-center justify-center p-2 border border-slate-200">
+                        <img id="ocr-template-img" src="" alt="Template Reference" class="max-h-full max-w-full object-contain rounded shadow-xs hidden">
+                        <div id="ocr-template-placeholder" class="text-center p-4">
+                            <svg class="w-8 h-8 text-slate-400 mx-auto mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <span class="text-xs font-bold text-slate-600 block">Keyword Verification Standard</span>
+                            <span class="text-[10px] text-slate-400 block mt-0.5">Matching document against configured keywords & criteria</span>
+                        </div>
+                    </div>
+
+                    <!-- Target Keywords Comparison -->
+                    <div class="space-y-1.5 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                            Required Words / Keywords Found
+                        </label>
+                        <div id="ocr-keywords-container" class="flex flex-wrap gap-1.5 min-h-[32px] items-center">
+                            <!-- Injected dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Scan Results Card (Shown when scan completes) -->
+                    <div id="ocr-results-panel" class="p-3.5 rounded-lg border border-slate-200 bg-white space-y-2.5 transition-all hidden">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Overall Document Match</span>
+                                <div class="flex items-baseline space-x-2 mt-0.5">
+                                    <span id="ocr-score-percentage" class="text-3xl font-black text-emerald-600">0%</span>
+                                    <span id="ocr-match-badge" class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Calculating...
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-[10px] font-bold text-slate-400 block uppercase">Match Confidence</span>
+                                <span id="ocr-engine-tag" class="text-xs font-black text-slate-700">Tesseract OCR</span>
+                            </div>
+                        </div>
+
+                        <!-- Progress Bar -->
+                        <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
+                            <div id="ocr-score-bar" class="h-3 rounded-full bg-emerald-500 transition-all duration-700" style="width: 0%"></div>
+                        </div>
+
+                        <!-- Description Note -->
+                        <p id="ocr-score-desc" class="text-xs text-slate-600 leading-snug font-medium pt-1 border-t border-slate-100">
+                            Analyzing document contents...
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <span id="ocr-status-message" class="text-xs text-slate-500 font-semibold">
+                Scanning document...
+            </span>
+
+            <div class="flex items-center space-x-2">
+                <button type="button" onclick="closeOcrScanModal()" class="px-4 py-2 border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-extrabold uppercase tracking-wider rounded-md transition-colors">
+                    Close
+                </button>
+                <button type="button" id="ocr-rescan-btn" onclick="rerunCurrentOcrScan()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold uppercase tracking-wider rounded-md transition-colors flex items-center space-x-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span>Rescan</span>
+                </button>
+                <button type="button" id="ocr-confirm-btn" onclick="confirmOcrVerification()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider rounded-md shadow-sm transition-all flex items-center space-x-1.5 opacity-50 cursor-not-allowed" disabled>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    <span>Confirm & Mark as Verified</span>
+                </button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<style>
+@keyframes ocrLaserPulse {
+    0% { top: 0%; opacity: 0.95; }
+    50% { top: calc(100% - 4px); opacity: 1; }
+    100% { top: 0%; opacity: 0.95; }
+}
+.animate-ocr-laser {
+    animation: ocrLaserPulse 2.4s ease-in-out infinite;
+}
+</style>
 
 <script>
     (function () {
@@ -520,5 +696,256 @@
             isPanningPreview = false;
         });
     })();
+
+    let currentOcrItemId = null;
+    let currentOcrScanData = null;
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text || '';
+        return div.innerHTML;
+    }
+
+    function openOcrScanModal(itemId, reqName, docUrl, templateUrl, keywords) {
+        currentOcrItemId = itemId;
+        currentOcrScanData = null;
+
+        const modal = document.getElementById('ocr-scan-modal');
+        if (!modal) return;
+
+        document.getElementById('ocr-modal-req-title').textContent = reqName;
+
+        const docImg = document.getElementById('ocr-doc-img');
+        docImg.src = docUrl;
+
+        const tmplImg = document.getElementById('ocr-template-img');
+        const tmplPlaceholder = document.getElementById('ocr-template-placeholder');
+        if (templateUrl) {
+            tmplImg.src = templateUrl;
+            tmplImg.classList.remove('hidden');
+            tmplPlaceholder.classList.add('hidden');
+        } else {
+            tmplImg.src = '';
+            tmplImg.classList.add('hidden');
+            tmplPlaceholder.classList.remove('hidden');
+        }
+
+        const kwContainer = document.getElementById('ocr-keywords-container');
+        const kwList = keywords ? keywords.split(',').map(s => s.trim()).filter(Boolean) : [];
+        if (kwList.length > 0) {
+            kwContainer.innerHTML = kwList.map(k => `
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                    ${escapeHtml(k)}
+                </span>
+            `).join(' ');
+        } else {
+            kwContainer.innerHTML = `<span class="text-xs text-slate-400 italic">No specific keywords configured</span>`;
+        }
+
+        document.getElementById('ocr-scan-overlay').classList.remove('hidden');
+        document.getElementById('ocr-scanning-hud').classList.remove('hidden');
+        document.getElementById('ocr-results-panel').classList.add('hidden');
+        document.getElementById('ocr-confirm-btn').disabled = true;
+        document.getElementById('ocr-confirm-btn').classList.add('opacity-50', 'cursor-not-allowed');
+        document.getElementById('ocr-confirm-btn').innerHTML = `
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <span>Confirm & Mark as Verified</span>
+        `;
+        document.getElementById('ocr-status-message').textContent = 'Live OCR scanning in progress...';
+        document.getElementById('ocr-doc-scan-state').textContent = 'Scanning Target';
+        document.getElementById('ocr-doc-scan-state').className = 'text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200';
+
+        modal.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+
+        runOcrScan(itemId);
+    }
+
+    function rerunCurrentOcrScan() {
+        if (currentOcrItemId) {
+            runOcrScan(currentOcrItemId);
+        }
+    }
+
+    function runOcrScan(itemId) {
+        const overlay = document.getElementById('ocr-scan-overlay');
+        const hud = document.getElementById('ocr-scanning-hud');
+        const results = document.getElementById('ocr-results-panel');
+        const confirmBtn = document.getElementById('ocr-confirm-btn');
+
+        overlay.classList.remove('hidden');
+        hud.classList.remove('hidden');
+        results.classList.add('hidden');
+        confirmBtn.disabled = true;
+        confirmBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        document.getElementById('ocr-status-message').textContent = 'Live OCR scanning in progress...';
+        document.getElementById('ocr-doc-scan-state').textContent = 'Scanning Target';
+
+        fetch(`/facilitator/checklist-items/${itemId}/scan-ocr`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            currentOcrScanData = data;
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                hud.classList.add('hidden');
+                results.classList.remove('hidden');
+                displayOcrResults(data);
+            }, 1000);
+        })
+        .catch(err => {
+            overlay.classList.add('hidden');
+            hud.classList.add('hidden');
+            results.classList.remove('hidden');
+            document.getElementById('ocr-status-message').textContent = 'Scan error. You may still manually verify.';
+            displayOcrResults({
+                status: 'review',
+                score: 0.5,
+                percentage: 50,
+                message: 'Automatic scanner service encountered an issue. Facilitator review required.'
+            });
+        });
+    }
+
+    function displayOcrResults(data) {
+        const percentage = data.percentage ?? Math.round((data.score || 0) * 100);
+        const scoreElem = document.getElementById('ocr-score-percentage');
+        const barElem = document.getElementById('ocr-score-bar');
+        const badgeElem = document.getElementById('ocr-match-badge');
+        const descElem = document.getElementById('ocr-score-desc');
+        const confirmBtn = document.getElementById('ocr-confirm-btn');
+        const engineElem = document.getElementById('ocr-engine-tag');
+
+        scoreElem.textContent = `${percentage}%`;
+        barElem.style.width = `${Math.min(100, Math.max(5, percentage))}%`;
+        if (engineElem) engineElem.textContent = data.method ? data.method.toUpperCase() : 'OCR Engine';
+
+        if (data.status === 'verified' || percentage >= 75) {
+            scoreElem.className = 'text-3xl font-black text-emerald-600';
+            barElem.className = 'h-3 rounded-full bg-emerald-500 transition-all duration-700';
+            badgeElem.className = 'px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+            badgeElem.textContent = 'High Confidence Match';
+            document.getElementById('ocr-doc-scan-state').textContent = 'Match Verified';
+            document.getElementById('ocr-doc-scan-state').className = 'text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200';
+        } else if (data.status === 'review' || percentage >= 40) {
+            scoreElem.className = 'text-3xl font-black text-amber-600';
+            barElem.className = 'h-3 rounded-full bg-amber-500 transition-all duration-700';
+            badgeElem.className = 'px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+            badgeElem.textContent = 'Review Recommended';
+            document.getElementById('ocr-doc-scan-state').textContent = 'Review Needed';
+            document.getElementById('ocr-doc-scan-state').className = 'text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200';
+        } else {
+            scoreElem.className = 'text-3xl font-black text-rose-600';
+            barElem.className = 'h-3 rounded-full bg-rose-500 transition-all duration-700';
+            badgeElem.className = 'px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-rose-50 text-rose-700 border border-rose-200';
+            badgeElem.textContent = 'Mismatch Detected';
+            document.getElementById('ocr-doc-scan-state').textContent = 'Mismatch';
+            document.getElementById('ocr-doc-scan-state').className = 'text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200';
+        }
+
+        descElem.textContent = data.note || data.message || 'Scan completed successfully.';
+        document.getElementById('ocr-status-message').textContent = `Scan completed with ${percentage}% match. Review and confirm.`;
+
+        const kwContainer = document.getElementById('ocr-keywords-container');
+        const allKw = data.all_keywords && data.all_keywords.length > 0 ? data.all_keywords : (data.found || []);
+        const foundKw = (data.found || []).map(s => s.toLowerCase());
+
+        if (allKw.length > 0) {
+            kwContainer.innerHTML = allKw.map(k => {
+                const isFound = foundKw.some(f => f.includes(k.toLowerCase()) || k.toLowerCase().includes(f));
+                if (isFound) {
+                    return `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">✓ ${escapeHtml(k)}</span>`;
+                } else {
+                    return `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">✗ ${escapeHtml(k)}</span>`;
+                }
+            }).join(' ');
+        }
+
+        confirmBtn.disabled = false;
+        confirmBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        confirmBtn.innerHTML = `
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <span>Confirm & Mark as Verified (${percentage}%)</span>
+        `;
+    }
+
+    function confirmOcrVerification() {
+        if (!currentOcrItemId || !currentOcrScanData) return;
+        const btn = document.getElementById('ocr-confirm-btn');
+        btn.disabled = true;
+        btn.textContent = 'Marking as verified...';
+
+        const percentage = currentOcrScanData.percentage ?? Math.round((currentOcrScanData.score || 0) * 100);
+
+        fetch(`/facilitator/checklist-items/${currentOcrItemId}/mark-verified`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+            },
+            body: JSON.stringify({
+                status: 'approved',
+                score: currentOcrScanData.score ?? 1.0,
+                note: currentOcrScanData.note || currentOcrScanData.message || 'Verified via OCR scan.'
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            const select = document.getElementById(`item-status-select-${currentOcrItemId}`);
+            if (select) select.value = 'approved';
+
+            const pill = document.getElementById(`item-status-pill-${currentOcrItemId}`);
+            if (pill) {
+                pill.className = 'px-2.5 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-extrabold rounded-full border border-emerald-200 uppercase tracking-wider whitespace-nowrap';
+                pill.textContent = 'Approved';
+            }
+
+            const reviewBadge = document.getElementById(`item-review-badge-${currentOcrItemId}`);
+            const reviewLabel = document.getElementById(`item-review-label-${currentOcrItemId}`);
+            const reviewScore = document.getElementById(`item-review-score-${currentOcrItemId}`);
+            const reviewNote = document.getElementById(`item-review-note-${currentOcrItemId}`);
+
+            if (reviewBadge) {
+                reviewBadge.className = 'border rounded-md px-3 py-2 text-xs bg-emerald-50 border-emerald-200 text-emerald-800';
+                reviewBadge.classList.remove('hidden');
+            }
+            if (reviewLabel) reviewLabel.textContent = 'Automatic check: looks correct';
+            if (reviewScore) {
+                reviewScore.textContent = `(${data.percentage ?? percentage}% Match)`;
+                reviewScore.classList.remove('hidden');
+            }
+            if (reviewNote) reviewNote.textContent = data.note || 'Document verified successfully.';
+
+            btn.innerHTML = `<span>✓ Marked as Verified (${data.percentage ?? percentage}%)!</span>`;
+            document.getElementById('ocr-status-message').textContent = `Document verified and marked as approved (${data.percentage ?? percentage}% Match).`;
+
+            setTimeout(() => {
+                closeOcrScanModal();
+            }, 1000);
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.textContent = 'Retry Confirmation';
+        });
+    }
+
+    function closeOcrScanModal() {
+        const modal = document.getElementById('ocr-scan-modal');
+        if (modal) {
+            modal.classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+            const docImg = document.getElementById('ocr-doc-img');
+            const tmplImg = document.getElementById('ocr-template-img');
+            if (docImg) docImg.src = '';
+            if (tmplImg) tmplImg.src = '';
+        }
+    }
 </script>
 @endsection

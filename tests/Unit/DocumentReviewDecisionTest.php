@@ -48,7 +48,13 @@ out["unreadable"] = module.review(document, None, "Barangay")["status"]
 print(json.dumps(out))
 PYTHON;
 
-    $process = new Process(['python3', '-c', $python, $scriptPath]);
+    $pythonBin = PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3';
+    $venvPython = dirname(__DIR__, 3).'/govassist-ocr/.venv/Scripts/python.exe';
+    if (PHP_OS_FAMILY === 'Windows' && is_file($venvPython)) {
+        $pythonBin = $venvPython;
+    }
+
+    $process = new Process([$pythonBin, '-c', $python, $scriptPath]);
     $process->mustRun();
 
     return json_decode($process->getOutput(), true);
@@ -92,7 +98,13 @@ print(json.dumps({
 }))
 PYTHON;
 
-    $process = new Process(['python3', '-c', $python, $scriptPath]);
+    $pythonBin = PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3';
+    $venvPython = dirname(__DIR__, 3).'/govassist-ocr/.venv/Scripts/python.exe';
+    if (PHP_OS_FAMILY === 'Windows' && is_file($venvPython)) {
+        $pythonBin = $venvPython;
+    }
+
+    $process = new Process([$pythonBin, '-c', $python, $scriptPath]);
     $process->mustRun();
     $result = json_decode($process->getOutput(), true);
 

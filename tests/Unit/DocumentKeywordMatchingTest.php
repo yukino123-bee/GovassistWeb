@@ -37,7 +37,8 @@ print(json.dumps({
 }))
 PYTHON;
 
-    $process = new Process(['python3', '-c', $python, $scriptPath]);
+    $pythonBin = PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3';
+    $process = new Process([$pythonBin, '-c', $python, $scriptPath]);
     $process->mustRun();
 
     expect(json_decode($process->getOutput(), true))

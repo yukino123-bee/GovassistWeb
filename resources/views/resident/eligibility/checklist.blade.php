@@ -118,7 +118,9 @@
                     </div>
 
                     <!-- Upload Badge status -->
-                    @php($doc = $uploadedDocs[$req->id] ?? null)
+                    @php
+                        $doc = $uploadedDocs[$req->id] ?? null;
+                    @endphp
                     <div class="flex-shrink-0">
                         @if($doc && $doc->status === 'rejected')
                             <span class="px-2 py-0.5 bg-rose-50 border border-rose-200 text-rose-800 text-[9px] font-bold uppercase tracking-wider">{{ __('messages.doc_rejected') }}</span>
@@ -132,19 +134,75 @@
                     </div>
                 </div>
 
+                @php
+                    $uploadFeedback = session('upload_match_feedback');
+                    $isMismatchFeedback = is_array($uploadFeedback) && (int) ($uploadFeedback['requirement_id'] ?? 0) === (int) $req->id;
+                    $matchPercent = null;
+                    if ($isMismatchFeedback) {
+                        $matchPercent = max(0, min(100, (int) ($uploadFeedback['percent'] ?? 0)));
+                    } elseif ($doc && $doc->is_submitted && $doc->review_score !== null) {
+                        $matchPercent = max(0, min(100, (int) round((float) $doc->review_score * 100)));
+                    }
+                @endphp
+
+                @if($matchPercent !== null)
+                    @php
+                        if ($isMismatchFeedback || $matchPercent < 30) {
+                            $matchBoxClass = 'bg-rose-50/70 border-rose-200';
+                            $matchTextClass = 'text-rose-700';
+                            $matchDotClass = 'bg-rose-600';
+                            $matchBarClass = 'bg-rose-600';
+                            $matchTierLabel = __('messages.template_match_low');
+                        } elseif ($matchPercent < 60) {
+                            $matchBoxClass = 'bg-amber-50/70 border-amber-200';
+                            $matchTextClass = 'text-amber-700';
+                            $matchDotClass = 'bg-amber-500';
+                            $matchBarClass = 'bg-amber-500';
+                            $matchTierLabel = __('messages.template_match_partial');
+                        } else {
+                            $matchBoxClass = 'bg-emerald-50/70 border-emerald-200';
+                            $matchTextClass = 'text-emerald-700';
+                            $matchDotClass = 'bg-emerald-600';
+                            $matchBarClass = 'bg-emerald-600';
+                            $matchTierLabel = __('messages.template_match_strong');
+                        }
+                    @endphp
+                    <div class="p-3 border {{ $matchBoxClass }} space-y-2" data-template-match="{{ $matchPercent }}">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full {{ $matchDotClass }}"></span>
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">{{ __('messages.template_match') }}</span>
+                                <span class="text-[10px] font-semibold {{ $matchTextClass }}">• {{ $matchTierLabel }}</span>
+                            </div>
+                            <span class="text-sm font-extrabold tabular-nums {{ $matchTextClass }}">{{ $matchPercent }}%</span>
+                        </div>
+                        <div class="relative h-2 bg-slate-200/80 overflow-hidden" role="progressbar" aria-valuenow="{{ $matchPercent }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ __('messages.template_match') }}">
+                            <div class="h-full {{ $matchBarClass }} transition-all duration-500" style="width: {{ $matchPercent }}%"></div>
+                            <div class="absolute top-0 bottom-0 w-px bg-slate-400/60" style="left: 60%" title="60%"></div>
+                        </div>
+                        @if($isMismatchFeedback)
+                            <p class="text-[11px] font-medium text-rose-700">{{ __('messages.template_match_mismatch_hint') }}</p>
+                        @endif
+                    </div>
+                @endif
+
                 @if($doc && $doc->is_submitted && $doc->status !== 'approved' && $doc->review_note && !str_contains($doc->review_note, 'could not be checked automatically'))
                     <p class="text-[11px] leading-relaxed {{ $doc->status === 'rejected' ? 'text-rose-700' : 'text-slate-500' }}">{{ $doc->review_note }}</p>
                 @endif
 
                 <!-- Form Upload -->
                 @if(!$alreadyApplied)
-                    <form action="{{ route('resident.eligibility.upload', [$service->id, $req->id]) }}" method="POST" enctype="multipart/form-data" class="flex flex-col sm:flex-row sm:items-center gap-2 pt-4 border-t border-slate-100">
+                    <form action="{{ route('resident.eligibility.upload', [$service->id, $req->id]) }}" method="POST" enctype="multipart/form-data" class="checklist-upload-form flex flex-col sm:flex-row sm:items-center gap-2 pt-4 border-t border-slate-100">
                         @csrf
                         <div class="flex-grow">
                             <input type="file" name="document" accept=".jpg,.jpeg,.png,image/jpeg,image/png" class="block w-full text-xs text-slate-500 file:mr-4 file:py-1.5 file:px-3 file:border file:border-slate-200 file:text-[10px] file:font-bold file:uppercase file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100 cursor-pointer" required>
                         </div>
-                        <button type="submit" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
-                            {{ $doc && $doc->is_submitted ? __('messages.replace_file') : __('messages.upload') }}
+                        <button type="submit" class="checklist-upload-btn inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-900 disabled:opacity-60 disabled:cursor-wait text-white text-[10px] font-bold uppercase tracking-wider">
+                            <svg class="checklist-upload-spinner hidden w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            </svg>
+                            <span class="checklist-upload-label">{{ $doc && $doc->is_submitted ? __('messages.replace_file') : __('messages.upload') }}</span>
                         </button>
                     </form>
                     <p class="text-[10px] text-slate-400">{{ __('messages.upload_formats_hint') }}</p>
@@ -250,5 +308,16 @@
             document.getElementById('apply-form').submit();
         }, '{{ __('messages.submit_application_title') }}');
     }
+
+    document.querySelectorAll('.checklist-upload-form').forEach((form) => {
+        form.addEventListener('submit', () => {
+            const btn = form.querySelector('.checklist-upload-btn');
+            const spinner = form.querySelector('.checklist-upload-spinner');
+            const label = form.querySelector('.checklist-upload-label');
+            if (btn) btn.disabled = true;
+            if (spinner) spinner.classList.remove('hidden');
+            if (label) label.textContent = '{{ __('messages.checking_template_match') }}';
+        });
+    });
 </script>
 @endsection

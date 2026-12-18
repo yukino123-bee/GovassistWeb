@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\InquiryMessageSent;
 use App\Mail\ApplicationApprovedEmail;
 use App\Mail\InquiryReplyEmail;
 use App\Models\DocumentTemplate;
@@ -733,6 +734,13 @@ class FacilitatorController extends Controller
             ->first();
 
         if (! $item->file_path || ! $template) {
+            if (request()->wantsJson() || request()->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This document has no template set up, so it cannot be checked automatically. Review it by eye instead.',
+                ], 422);
+            }
+
             return back()->with('error', 'This document has no template set up, so it cannot be checked automatically. Review it by eye instead.');
         }
 
@@ -754,11 +762,133 @@ class FacilitatorController extends Controller
             },
         ]);
 
+        if (request()->wantsJson() || request()->ajax()) {
+            $percentage = (int) round(($verification['score'] ?? 0.0) * 100);
+
+            return response()->json([
+                'success' => true,
+                'status' => $verification['status'],
+                'score' => $verification['score'],
+                'percentage' => $percentage,
+                'message' => $verification['message'],
+                'note' => $documentOcrVerifier->describe($verification),
+                'found' => $verification['found'] ?? [],
+                'missing' => $verification['missing'] ?? [],
+                'issues' => $verification['issues'] ?? [],
+                'item_status' => $item->status,
+                'template_keywords' => $template->name_en ?: $template->name_ceb,
+                'template_url' => $template->file_path ? route('facilitator.templates.view', $template) : null,
+                'document_url' => route('facilitator.checklist_items.document', $item),
+            ]);
+        }
+
         return match ($verification['status']) {
             'verified' => back()->with('success', 'Document verified and approved.'),
             'mismatch' => back()->with('error', 'Possible wrong document. '.$documentOcrVerifier->describe($verification)),
             default => back()->with('success', 'Checked again. A manual review is still needed: '.$documentOcrVerifier->describe($verification)),
         };
+    }
+
+    public function scanItemOcr(UserChecklistItem $item, DocumentOcrVerifier $documentOcrVerifier)
+    {
+        $checklist = $item->checklist;
+
+        $template = DocumentTemplate::query()
+            ->where('service_id', $checklist->service_id)
+            ->where('requirement_id', $item->requirement_id)
+            ->first();
+
+        $keywords = $template
+            ? ($template->name_en ?: ($template->name_ceb ?: ''))
+            : ($item->requirement->name_en ?? '');
+
+        $templatePath = (string) ($template?->file_path ?? '');
+
+        if (! $item->file_path) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No document file uploaded for this item.',
+            ], 422);
+        }
+
+        $verification = $documentOcrVerifier->verify(
+            config('filesystems.default'),
+            $item->file_path,
+            $templatePath,
+            $keywords,
+        );
+
+        $percentage = (int) round(($verification['score'] ?? 0.0) * 100);
+
+        $wantedKeywords = array_values(array_filter(array_map('trim', explode(',', $keywords))));
+        $foundKeywords = $verification['found'] ?? [];
+        $missingKeywords = $verification['missing'] ?? array_values(array_diff($wantedKeywords, $foundKeywords));
+
+        $item->update([
+            'review_result' => $verification['status'],
+            'review_score' => $verification['score'],
+            'review_note' => $documentOcrVerifier->describe($verification),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'status' => $verification['status'],
+            'score' => $verification['score'],
+            'percentage' => $percentage,
+            'message' => $verification['message'],
+            'note' => $documentOcrVerifier->describe($verification),
+            'method' => $verification['method'] ?? 'ocr',
+            'found' => $foundKeywords,
+            'missing' => $missingKeywords,
+            'all_keywords' => $wantedKeywords,
+            'issues' => $verification['issues'] ?? [],
+            'has_template' => (bool) $templatePath,
+            'template_keywords' => $keywords,
+            'template_url' => $template && $template->file_path ? route('facilitator.templates.view', $template) : null,
+            'document_url' => route('facilitator.checklist_items.document', $item),
+            'current_status' => $item->status,
+        ]);
+    }
+
+    public function markItemVerified(Request $request, UserChecklistItem $item)
+    {
+        $status = $request->input('status', 'approved');
+        $score = $request->filled('score') ? (float) $request->input('score') : ($item->review_score ?? 1.0);
+        $note = $request->input('note', $item->review_note ?? 'Document verified by facilitator after OCR scan.');
+
+        $item->update([
+            'status' => $status,
+            'review_result' => 'verified',
+            'review_score' => $score,
+            'review_note' => $note,
+        ]);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'status' => $item->status,
+                'score' => $item->review_score,
+                'percentage' => (int) round($item->review_score * 100),
+                'message' => 'Document confirmed and marked as verified.',
+            ]);
+        }
+
+        return back()->with('success', 'Document marked as verified and approved.');
+    }
+
+    public function viewTemplate(DocumentTemplate $template)
+    {
+        if (! $template->file_path) {
+            abort(404, 'No template file configured.');
+        }
+
+        $disk = config('filesystems.default');
+
+        if (! Storage::disk($disk)->exists($template->file_path)) {
+            abort(404, 'Template file not found on disk.');
+        }
+
+        return Storage::disk($disk)->response($template->file_path);
     }
 
     // --- Inquiries Management ---
@@ -823,6 +953,8 @@ class FacilitatorController extends Controller
             app(SmsService::class)->sendInquiryReply($inquiry->user, $request->message);
         }
 
+        event(new InquiryMessageSent($inquiry, $reply));
+
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
@@ -841,6 +973,8 @@ class FacilitatorController extends Controller
         ]);
 
         $inquiry->update(['status' => $request->status]);
+
+        event(new InquiryMessageSent($inquiry));
 
         return back()->with('success', 'Inquiry status updated successfully.');
     }

@@ -37,7 +37,7 @@ class DocumentOcrVerifier
             }
 
             if ($localTemplatePath !== null && $this->filesAreIdentical($localDocumentPath, $localTemplatePath)) {
-                return $this->result('verified', 'Document verified successfully.', 'exact_file_match', 1.0);
+                return $this->result('verified', 'Document verified successfully.', 'exact_file_match', 1.0, 1.0);
             }
 
             if ($this->canRunLocalOcr()) {
@@ -64,7 +64,7 @@ class DocumentOcrVerifier
                 ->timeout(8)
                 ->attach('document', file_get_contents($preparedDocumentPath), basename($preparedDocumentPath));
 
-            if ($localTemplatePath !== null && trim($keywords) === '') {
+            if ($localTemplatePath !== null) {
                 $request = $request->attach('template', file_get_contents($localTemplatePath), basename($localTemplatePath));
             }
 
@@ -120,9 +120,9 @@ class DocumentOcrVerifier
     }
 
     /**
-     * @return array{status: string, matched: bool, message: string, method: string, score: float, confidence: float|null, found: array<int, string>, missing: array<int, string>, issues: array<int, string>}
+     * @return array{status: string, matched: bool, message: string, method: string, score: float, template_score: float|null, confidence: float|null, found: array<int, string>, missing: array<int, string>, issues: array<int, string>}
      */
-    private function result(string $status, string $message, string $method, float $score): array
+    private function result(string $status, string $message, string $method, float $score, ?float $templateScore = null): array
     {
         return [
             'status' => $status,
@@ -130,6 +130,7 @@ class DocumentOcrVerifier
             'message' => $message,
             'method' => $method,
             'score' => $score,
+            'template_score' => $templateScore,
             'confidence' => null,
             'found' => [],
             'missing' => [],
@@ -209,6 +210,9 @@ class DocumentOcrVerifier
             'message' => (string) ($review['message'] ?? ''),
             'method' => (string) ($review['method'] ?? 'unknown'),
             'score' => (float) ($review['score'] ?? 0),
+            'template_score' => isset($review['template_score']) && is_numeric($review['template_score'])
+                ? round((float) $review['template_score'], 3)
+                : null,
             'confidence' => isset($review['confidence']) ? (float) $review['confidence'] : null,
             'found' => array_values($review['found'] ?? []),
             'missing' => array_values($review['missing'] ?? []),
@@ -232,8 +236,10 @@ class DocumentOcrVerifier
             return false;
         }
 
+        $checkCmd = PHP_OS_FAMILY === 'Windows' ? 'where tesseract 2>NUL' : 'command -v tesseract 2>/dev/null';
+
         return is_file(base_path('scripts/document_review.py'))
-            && trim((string) shell_exec('command -v tesseract')) !== '';
+            && trim((string) shell_exec($checkCmd)) !== '';
     }
 
     /**
@@ -276,7 +282,8 @@ class DocumentOcrVerifier
             }
         }
 
-        $score = $coverage !== null ? round($coverage, 3) : round($templateScore ?? 0.0, 3);
+        $roundedTemplateScore = $templateScore !== null ? round($templateScore, 3) : null;
+        $score = $coverage !== null ? round($coverage, 3) : ($roundedTemplateScore ?? 0.0);
 
         if ($templateScore !== null && $templateScore < 0.3 && ($coverage === null || $coverage < 1.0)) {
             return [
@@ -285,6 +292,7 @@ class DocumentOcrVerifier
                 'message' => 'This does not look like the requested form. Please upload the correct document.',
                 'method' => 'cloud_ocr',
                 'score' => $score,
+                'template_score' => $roundedTemplateScore,
                 'confidence' => 90.0,
                 'found' => $found,
                 'missing' => $missing,
@@ -300,6 +308,7 @@ class DocumentOcrVerifier
                     'message' => 'Document verified successfully.',
                     'method' => 'cloud_ocr',
                     'score' => 1.0,
+                    'template_score' => $roundedTemplateScore,
                     'confidence' => 92.0,
                     'found' => $found,
                     'missing' => [],
@@ -313,6 +322,7 @@ class DocumentOcrVerifier
                 'message' => 'This does not look like the right document. We could not find: '.implode(', ', $missing).'.',
                 'method' => 'cloud_ocr',
                 'score' => $score,
+                'template_score' => $roundedTemplateScore,
                 'confidence' => 90.0,
                 'found' => $found,
                 'missing' => $missing,
@@ -326,7 +336,8 @@ class DocumentOcrVerifier
                 'matched' => true,
                 'message' => 'Document matches the template.',
                 'method' => 'cloud_ocr',
-                'score' => round($templateScore, 3),
+                'score' => $roundedTemplateScore,
+                'template_score' => $roundedTemplateScore,
                 'confidence' => 90.0,
                 'found' => [],
                 'missing' => [],
@@ -340,6 +351,7 @@ class DocumentOcrVerifier
             'message' => 'This does not look like the requested form. Please upload the correct document.',
             'method' => 'cloud_ocr',
             'score' => $score,
+            'template_score' => $roundedTemplateScore,
             'confidence' => 85.0,
             'found' => $found,
             'missing' => $missing,
@@ -544,8 +556,10 @@ class DocumentOcrVerifier
      */
     private function runLocalOcr(string $localDocumentPath, ?string $localTemplatePath, string $keywords): ?array
     {
+        $python = PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3';
+
         $result = Process::timeout(15)->run([
-            'python3',
+            $python,
             base_path('scripts/document_review.py'),
             'review',
             $localDocumentPath,

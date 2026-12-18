@@ -41,9 +41,11 @@ test('an identical upload is verified without OCR', function () {
 });
 
 test('tesseract reads a different photo of the right document as verified and the wrong one as mismatch', function () {
-    $pypdf = shell_exec('python3 -c "import PIL" 2>&1');
+    $pythonBin = PHP_OS_FAMILY === 'Windows' ? 'python' : 'python3';
+    $tessCmd = PHP_OS_FAMILY === 'Windows' ? 'where tesseract 2>NUL' : 'command -v tesseract 2>/dev/null';
+    $pypdf = shell_exec($pythonBin.' -c "import PIL" 2>&1');
 
-    if (! trim((string) shell_exec('command -v tesseract')) || $pypdf) {
+    if (! trim((string) shell_exec($tessCmd)) || $pypdf) {
         $this->markTestSkipped('tesseract and Pillow are required for the end-to-end OCR check (installed in CI).');
     }
 

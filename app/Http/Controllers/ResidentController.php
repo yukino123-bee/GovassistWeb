@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\InquiryMessageSent;
 use App\Http\Requests\AnswerCommonInquiryQuestionRequest;
 use App\Models\AssessmentAnswer;
 use App\Models\CommonQuestion;
@@ -367,6 +368,11 @@ class ResidentController extends Controller
                         (string) $keywordsToVerify,
                     );
 
+                    $matchScore = $verification['template_score'] ?? $verification['score'] ?? null;
+                    $matchPercent = $matchScore !== null
+                        ? (int) round(max(0.0, min(1.0, (float) $matchScore)) * 100)
+                        : null;
+
                     $isWrongDocument = $verification['status'] === 'mismatch'
                         || ($verification['status'] === 'review'
                             && empty($verification['found'])
@@ -394,13 +400,19 @@ class ResidentController extends Controller
                             ? $verification['message']
                             : 'The uploaded document does not match the required document ('.$requirement->name_en.'). Please upload a clear copy of the correct document.';
 
-                        return back()->with('error', $errorMessage);
+                        return back()
+                            ->with('error', $errorMessage)
+                            ->with('upload_match_feedback', [
+                                'requirement_id' => $requirement->id,
+                                'percent' => $matchPercent ?? 0,
+                                'status' => 'mismatch',
+                            ]);
                     }
 
                     $status = $verification['status'] === 'verified' ? 'approved' : 'pending';
                     $review = [
                         'review_result' => $verification['status'],
-                        'review_score' => $verification['score'],
+                        'review_score' => $matchScore !== null ? round(max(0.0, min(1.0, (float) $matchScore)), 3) : null,
                         'review_note' => $documentOcrVerifier->describe($verification),
                     ];
                 }
@@ -553,6 +565,8 @@ class ResidentController extends Controller
             }
         }
 
+        $newResponse = null;
+
         if ($inquiry) {
             if ($request->input('service_id')) {
                 $inquiry->update([
@@ -560,7 +574,7 @@ class ResidentController extends Controller
                 ]);
             }
 
-            InquiryRequirense::create([
+            $newResponse = InquiryRequirense::create([
                 'inquiry_id' => $inquiry->id,
                 'requireent_text' => $request->input('inquiry_text'),
                 'responded_by' => Auth::check() ? Auth::id() : null,
@@ -585,12 +599,14 @@ class ResidentController extends Controller
                 $request->session()->push('guest_inquiry_ids', $inquiry->id);
             }
 
-            InquiryRequirense::create([
+            $newResponse = InquiryRequirense::create([
                 'inquiry_id' => $inquiry->id,
                 'requireent_text' => $request->input('inquiry_text'),
                 'responded_by' => Auth::check() ? Auth::id() : null,
             ]);
         }
+
+        event(new InquiryMessageSent($inquiry, $newResponse));
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -657,6 +673,8 @@ class ResidentController extends Controller
 
             return $inquiry;
         });
+
+        event(new InquiryMessageSent($inquiry));
 
         return response()->json([
             'success' => true,
@@ -858,6 +876,8 @@ class ResidentController extends Controller
         ]);
 
         $inquiry->update(['status' => 'pending', 'awaiting_reply_since' => null]);
+
+        event(new InquiryMessageSent($inquiry, $reply));
 
         return response()->json([
             'success' => true,

@@ -250,6 +250,7 @@
     const staffRoles = ['facilitator', 'admin', 'administrator'];
     let activeInquiryId = null;
     let pollTimer = null;
+    let activeEchoChannel = null;
     let renderedKey = '';
 
     function escapeHtml(value) {
@@ -349,6 +350,20 @@
         renderMessages(ticket);
     }
 
+    function subscribeToTicketChannel(id) {
+        if (!window.Echo) return;
+        if (activeEchoChannel) {
+            window.Echo.leave(`inquiry.${activeEchoChannel}`);
+        }
+        activeEchoChannel = id;
+        window.Echo.private(`inquiry.${id}`)
+            .listen('.InquiryMessageSent', (data) => {
+                if (data && data.inquiry && id === activeInquiryId) {
+                    showTicket(normalizeInquiry(data.inquiry));
+                }
+            });
+    }
+
     function selectTicket(id) {
         const ticket = inquiriesData[id];
         if (!ticket) return;
@@ -363,8 +378,9 @@
         document.getElementById('reply-inquiry-id').value = id;
 
         showTicket(ticket);
+        subscribeToTicketChannel(id);
         clearInterval(pollTimer);
-        pollTimer = setInterval(pollMessages, 4000);
+        pollTimer = setInterval(pollMessages, 8000);
     }
 
     function pollMessages() {
